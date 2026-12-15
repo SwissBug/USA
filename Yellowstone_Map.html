@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yellowstone &amp; Grand Teton — Streckenroute v3</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background:#1a1a2e; }
+  #header {
+    background: linear-gradient(135deg, #2d3436 0%, #1a1a2e 100%);
+    color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 3px solid #e17055;
+  }
+  #header h1 { font-size: 1.25rem; font-weight: 600; }
+  #header .sub { font-size: .8rem; color: #b2bec3; margin-top: 2px; }
+  .day-btns { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .day-btn {
+    border:none; padding:6px 14px; border-radius:5px; font-size:12px; font-weight:700;
+    cursor:pointer; transition:all .2s; letter-spacing:.3px; color:#fff; opacity:.6;
+  }
+  .day-btn:hover { opacity:.9; }
+  .day-btn.loaded { opacity:1; box-shadow:0 0 0 2px #fff; }
+  .day-btn.active { opacity:1; box-shadow:0 0 0 2px #fff; }
+  .day-btn.hidden { opacity:.35; text-decoration:line-through; }
+  .day-btn:disabled { cursor:wait; }
+  #btnAll {
+    background:#636e72; color:#fff; border:none; padding:6px 14px;
+    border-radius:5px; font-size:12px; font-weight:700; cursor:pointer; transition:all .2s;
+  }
+  #btnAll:hover { background:#2d3436; }
+  #status { color: #dfe6e9; font-size: 12px; margin-top: 6px; min-height: 16px; }
+  #map { height: calc(100vh - 80px); width: 100%; }
+
+  .legend {
+    background: rgba(255,255,255,.95); padding: 14px 16px; border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.25); font-size: 12px; line-height: 2;
+    max-width: 220px;
+  }
+  .legend h4 { margin:0 0 6px; font-size: 13px; color:#2d3436; border-bottom:1px solid #dfe6e9; padding-bottom:4px; }
+  .legend-item { display:flex; align-items:center; gap:7px; }
+  .legend-dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; border:2px solid rgba(255,255,255,.8); box-shadow:0 0 3px rgba(0,0,0,.3); }
+  .legend-hotel { width:12px; height:12px; flex-shrink:0; background:#fff; border:3px solid #2d3436; border-radius:2px; }
+  .legend-route { width:20px; height:3px; flex-shrink:0; border-radius:2px; }
+
+  .hotel-popup { font-size:13px; line-height:1.5; }
+  .hotel-popup .name { font-weight:700; font-size:14px; color:#2d3436; }
+  .hotel-popup .night { color:#e17055; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.4px; }
+  .hotel-popup .detail { color:#636e72; margin-top:2px; }
+
+  .hl-popup { font-size:13px; line-height:1.5; }
+  .hl-popup .name { font-weight:700; font-size:13px; }
+  .hl-popup .tag { font-size:10.5px; font-weight:600; padding:1px 7px; border-radius:10px; color:#fff; display:inline-block; margin-bottom:3px; }
+  .hl-popup .desc { color:#636e72; margin-top:2px; }
+
+  .hl-num {
+    width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; color:#fff; border:2px solid #fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.45); line-height:1; text-align:center;
+  }
+  .hl-tooltip { font-size:12px; font-weight:600; padding:4px 10px !important; border-radius:4px !important; }
+</style>
+</head>
+<body>
+<div id="header">
+  <div>
+    <h1>&#127968; Yellowstone &amp; Grand Teton — Streckenroute</h1>
+    <div class="sub">Variante B v3 &nbsp;|&nbsp; 18.–25. Aug 2027 &nbsp;|&nbsp; ~517 mi &nbsp;|&nbsp; 7 Nächte</div>
+    <div id="status">Klicke auf einen Tag-Button um die Straßenroute zu laden. Nochmal klicken = ein/ausblenden.</div>
+  </div>
+  <div class="day-btns">
+    <button class="day-btn" id="btn1" style="background:#00b894" onclick="toggleDay(1)">Tag 1</button>
+    <button class="day-btn" id="btn2" style="background:#0984e3" onclick="toggleDay(2)">Tag 2</button>
+    <button class="day-btn" id="btn3" style="background:#6c5ce7" onclick="toggleDay(3)">Tag 3</button>
+    <button class="day-btn" id="btn4" style="background:#e17055" onclick="toggleDay(4)">Tag 4</button>
+    <button class="day-btn" id="btn5" style="background:#d63031" onclick="toggleDay(5)">Tag 5</button>
+    <button class="day-btn" id="btn6" style="background:#e84393" onclick="toggleDay(6)">Tag 6</button>
+    <button class="day-btn" id="btn7" style="background:#fdcb6e;color:#2d3436" onclick="toggleDay(7)">Tag 7</button>
+    <button id="btnAll" onclick="toggleAll()">Alle</button>
+  </div>
+</div>
+<div id="map"></div>
+
+<script>
+var map = L.map('map', { zoomControl:true }).setView([44.45, -110.5], 9);
+
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri — Esri, DeLorme, USGS, NPS',
+  maxZoom: 18
+}).addTo(map);
+
+var dayColors = {
+  1:'#00b894', 2:'#0984e3', 3:'#6c5ce7', 4:'#e17055',
+  5:'#d63031', 6:'#e84393', 7:'#fdcb6e'
+};
+var dayLabels = {
+  1:'Tag 1 — Ankunft Grand Teton',
+  2:'Tag 2 — Grand Teton → Old Faithful',
+  3:'Tag 3 — Geysir-Tag',
+  4:'Tag 4 — Norris → Mammoth',
+  5:'Tag 5 — Lamar Valley → Cooke City',
+  6:'Tag 6 — Lamar Sunrise → Canyon',
+  7:'Tag 7 — Hayden Valley → Jackson'
+};
+
+/* =============== HOTELS =============== */
+var hotels = [
+  { name:'Jackson Lake Lodge', lat:43.8774, lng:-110.5774, night:'Nacht 1 — Mi 18.08.', cat:'Classic Cottage 2 Queen' },
+  { name:'Old Faithful Inn', lat:44.4599, lng:-110.8312, night:'Nacht 2+3 — Do/Fr', cat:'Deluxe 2 Queen' },
+  { name:'Mammoth Hot Springs Hotel', lat:44.9766, lng:-110.7013, night:'Nacht 4 — Sa 21.08.', cat:'Frontier Cabin 2 Queens' },
+  { name:'Alpine Motel, Cooke City', lat:45.0198, lng:-109.9341, night:'Nacht 5 — So 22.08.', cat:'Standard Suite, 2 SZ' },
+  { name:'Canyon Lodge', lat:44.7326, lng:-110.4862, night:'Nacht 6 — Mo 23.08.', cat:'Deluxe Lodge 2 Queen' },
+  { name:'Rustic Inn, Jackson', lat:43.4866, lng:-110.7627, night:'Nacht 7 — Di 24.08.', cat:'Superior inkl. Frühstück' }
+];
+
+/* =============== HIGHLIGHTS =============== */
+var highlights = [
+  /* Tag 1 */
+  { name:'JAC Airport', lat:43.6073, lng:-110.7378, day:1, desc:'Ankunft 13:15, Mietwagen' },
+  { name:'Mormon Row', lat:43.6606, lng:-110.6650, day:1, desc:'Moulton Barns, Teton-Kulisse' },
+  { name:'Schwabacher Landing', lat:43.7115, lng:-110.6709, day:1, desc:'Teton-Spiegelung, Elche' },
+  /* Tag 2 */
+  { name:'Oxbow Bend Sunrise', lat:43.8662, lng:-110.5476, day:2, desc:'Sunrise 06:26, Spiegelung' },
+  { name:'Signal Mountain', lat:43.8489, lng:-110.5672, day:2, desc:'360°-Panorama Jackson Hole' },
+  { name:'West Thumb Geyser Basin', lat:44.4186, lng:-110.5730, day:2, desc:'Boardwalk am Yellowstone Lake' },
+  { name:'Old Faithful Eruption', lat:44.4605, lng:-110.8283, day:2, desc:'Alle ~90–102 Min.' },
+  { name:'Upper Geyser Basin', lat:44.4644, lng:-110.8291, day:2, desc:'Morning Glory, Castle, Grand Geyser' },
+  /* Tag 3 */
+  { name:'Black Sand Basin', lat:44.4633, lng:-110.8472, day:3, desc:'Boardwalk, 15 Min.' },
+  { name:'Biscuit Basin', lat:44.4851, lng:-110.8526, day:3, desc:'Boardwalk, 15 Min.' },
+  { name:'Grand Prismatic Spring', lat:44.5252, lng:-110.8383, day:3, desc:'Boardwalk + Overlook' },
+  { name:'Fairy Falls + Overlook', lat:44.5156, lng:-110.8326, day:3, desc:'3,2 mi RT, Prismatic von oben' },
+  { name:'Fountain Paint Pot', lat:44.5505, lng:-110.8061, day:3, desc:'Brodelnde Schlammtöpfe' },
+  { name:'Madison River', lat:44.6421, lng:-110.8655, day:3, desc:'Lunch/Picknick, Elk-Wiesen' },
+  /* Tag 4 */
+  { name:'Madison Junction', lat:44.6421, lng:-110.8655, day:4, desc:'Fotostopp, Elk-Wiesen' },
+  { name:'Norris Geyser Basin', lat:44.7286, lng:-110.7044, day:4, desc:'Porcelain + Back Basin, 1,5 Std.' },
+  { name:'Mammoth Terrassen', lat:44.9669, lng:-110.7122, day:4, desc:'Minerva Terrace, Canary Spring' },
+  { name:'Roosevelt Arch', lat:45.0295, lng:-110.7087, day:4, desc:'Historischer Parkeingang, Gardiner' },
+  /* Tag 5 */
+  { name:'Blacktail Plateau Drive', lat:44.9581, lng:-110.5418, day:5, desc:'7 mi Schotter, Bisons' },
+  { name:'Tower Fall', lat:44.8937, lng:-110.3872, day:5, desc:'Aussichtspunkt + Wanderung' },
+  { name:'Lamar Valley', lat:44.9129, lng:-110.2809, day:5, desc:'Durchfahrt + Abend-Wildlife' },
+  { name:'Trout Lake', lat:44.8992, lng:-110.1231, day:5, desc:'1,2 mi, Bergsee, Fischotter' },
+  /* Tag 6 */
+  { name:'Lamar Valley Sunrise', lat:44.9129, lng:-110.2809, day:6, desc:'Wölfe, Grizzlys, Bisons — 3 Std.' },
+  { name:'Dunraven Pass', lat:44.7855, lng:-110.4541, day:6, desc:'2.700 m, Bighorn Sheep' },
+  { name:'Artist Point', lat:44.7211, lng:-110.4794, day:6, desc:'Ikonischer Blick Lower Falls' },
+  { name:"Uncle Tom's Trail", lat:44.7153, lng:-110.4958, day:6, desc:'328 Metallstufen' },
+  { name:'North Rim Lookout', lat:44.7209, lng:-110.4886, day:6, desc:'Brink of Lower Falls' },
+  /* Tag 7 */
+  { name:'Hayden Valley', lat:44.6348, lng:-110.4479, day:7, desc:'Morgen-Safari: Bisons, Grizzlys' },
+  { name:'Mud Volcano', lat:44.6252, lng:-110.4349, day:7, desc:"Dragon's Mouth, 30 Min." },
+  { name:'Fishing Bridge', lat:44.5667, lng:-110.3822, day:7, desc:'Yellowstone Lake Übergang' },
+  { name:'Oxbow Bend (Rückweg)', lat:43.8662, lng:-110.5476, day:7, desc:'Letzter Blick Tetons' },
+  { name:'Jackson Town Square', lat:43.4800, lng:-110.7617, day:7, desc:'Cowboy Bar, Shopping' },
+  { name:'Snake River Grill', lat:43.4802, lng:-110.7618, day:7, desc:'Abschiedsabendessen' }
+];
+
+/* =============== WEGPUNKTE pro Tag (Fahrtreihenfolge für OSRM) =============== */
+var dayRoutes = {
+  1: [[43.6073,-110.7378],[43.6606,-110.6650],[43.7115,-110.6709],[43.8774,-110.5774]],
+  2: [[43.8774,-110.5774],[43.8662,-110.5476],[43.8774,-110.5774],[43.8489,-110.5672],[44.1333,-110.6667],[44.4186,-110.5730],[44.4599,-110.8312]],
+  3: [[44.4599,-110.8312],[44.4633,-110.8472],[44.4851,-110.8526],[44.5252,-110.8383],[44.5505,-110.8061],[44.6421,-110.8655],[44.4599,-110.8312]],
+  4: [[44.4599,-110.8312],[44.6421,-110.8655],[44.7286,-110.7044],[44.9766,-110.7013],[45.0295,-110.7087],[44.9766,-110.7013]],
+  5: [[44.9766,-110.7013],[44.9581,-110.5418],[44.8937,-110.3872],[44.9129,-110.2809],[45.0198,-109.9341],[44.9129,-110.2809],[45.0198,-109.9341]],
+  6: [[45.0198,-109.9341],[44.9129,-110.2809],[44.8937,-110.3872],[44.7855,-110.4541],[44.7326,-110.4862]],
+  7: [[44.7326,-110.4862],[44.6348,-110.4479],[44.6252,-110.4349],[44.5667,-110.3822],[44.4186,-110.5730],[44.1333,-110.6667],[43.8662,-110.5476],[43.4866,-110.7627]]
+};
+
+/* =============== MARKER zeichnen =============== */
+var hotelIcon = L.divIcon({
+  className:'',
+  html:'<div style="width:30px;height:30px;background:#2d3436;border:3px solid #fff;border-radius:4px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.4);font-size:16px;">&#127968;</div>',
+  iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-18]
+});
+
+hotels.forEach(function(h, idx){
+  var nr = idx + 1;
+  L.marker([h.lat,h.lng],{icon:hotelIcon,zIndexOffset:1000}).addTo(map)
+    .bindTooltip(
+      '<b>'+nr+'</b> — '+h.night+' — '+h.name,
+      {direction:'top', offset:[0,-18], className:'hl-tooltip'}
+    );
+});
+
+highlights.forEach(function(h, idx){
+  var c = dayColors[h.day];
+  var nr = idx + 1;
+  var icon = L.divIcon({
+    className:'',
+    html:'<div class="hl-num" style="background:'+c+'">'+nr+'</div>',
+    iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-14]
+  });
+  L.marker([h.lat,h.lng],{icon:icon,zIndexOffset:500}).addTo(map)
+    .bindTooltip(
+      '<b>'+nr+'</b> — Tag '+h.day+' — '+h.name,
+      {direction:'top', offset:[0,-14], className:'hl-tooltip'}
+    );
+});
+
+/* =============== LEGENDE =============== */
+var legend = L.control({position:'bottomright'});
+legend.onAdd = function(){
+  var d = L.DomUtil.create('div','legend');
+  d.innerHTML = '<h4>Legende</h4>';
+  d.innerHTML += '<div class="legend-item"><div class="legend-hotel"></div> Hotel / Unterkunft</div>';
+  for(var i=1;i<=7;i++){
+    d.innerHTML += '<div class="legend-item"><div class="legend-dot" style="background:'+dayColors[i]+'"></div>'+dayLabels[i]+'</div>';
+  }
+  d.innerHTML += '<div style="margin-top:6px;border-top:1px solid #dfe6e9;padding-top:6px">';
+  d.innerHTML += '<div class="legend-item"><div class="legend-route" style="background:#b2bec3"></div> Luftlinie (Fallback)</div>';
+  d.innerHTML += '<div class="legend-item"><div class="legend-route" style="background:#e17055"></div> Straßenroute (OSRM)</div>';
+  d.innerHTML += '</div>';
+  return d;
+};
+legend.addTo(map);
+
+/* =============== ZOOM auf alle Punkte =============== */
+var allPts = hotels.map(function(h){return[h.lat,h.lng]}).concat(highlights.map(function(h){return[h.lat,h.lng]}));
+map.fitBounds(allPts, {padding:[40,40]});
+
+/* =============== FALLBACK: Luftlinien sofort zeichnen =============== */
+var fallbackLines = [];
+for(var d=1; d<=7; d++){
+  var pts = dayRoutes[d].map(function(p){return[p[0],p[1]]});
+  fallbackLines.push(
+    L.polyline(pts,{color:'#b2bec3',weight:2,opacity:.4,dashArray:'6,5'}).addTo(map)
+  );
+}
+
+/* =============== OSRM ROUTING — per-day toggle =============== */
+var routeState = {}; /* {1: {layer, visible, loading}, 2: ...} */
+var statusEl = document.getElementById('status');
+
+function osrmRoute(waypoints){
+  var coords = waypoints.map(function(p){return p[1]+','+p[0]}).join(';');
+  var url = 'https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson';
+  return fetch(url)
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if(data.code==='Ok' && data.routes && data.routes.length>0){
+        return data.routes[0].geometry.coordinates.map(function(c){return[c[1],c[0]]});
+      }
+      return null;
+    })
+    .catch(function(){ return null; });
+}
+
+async function toggleDay(d){
+  var btn = document.getElementById('btn'+d);
+  var state = routeState[d];
+
+  /* Route already loaded — toggle visibility */
+  if(state && state.layer){
+    if(state.visible){
+      map.removeLayer(state.layer);
+      state.visible = false;
+      btn.classList.remove('active');
+      btn.classList.add('hidden');
+      /* show fallback again */
+      if(fallbackLines[d-1]) fallbackLines[d-1].addTo(map);
+      statusEl.textContent = 'Tag '+d+' ausgeblendet';
+    } else {
+      state.layer.addTo(map);
+      state.visible = true;
+      btn.classList.remove('hidden');
+      btn.classList.add('active');
+      /* hide fallback */
+      if(fallbackLines[d-1]) map.removeLayer(fallbackLines[d-1]);
+      statusEl.textContent = 'Tag '+d+' eingeblendet';
+    }
+    return;
+  }
+
+  /* Not yet loaded — fetch from OSRM */
+  if(state && state.loading) return;
+  routeState[d] = {layer:null, visible:false, loading:true};
+  btn.disabled = true;
+  btn.textContent = '⏳ '+d;
+  statusEl.textContent = 'Tag '+d+' wird berechnet...';
+
+  var coords = await osrmRoute(dayRoutes[d]);
+  btn.disabled = false;
+  btn.textContent = 'Tag '+d;
+
+  if(coords){
+    if(fallbackLines[d-1]) map.removeLayer(fallbackLines[d-1]);
+    var line = L.polyline(coords,{color:dayColors[d],weight:4.5,opacity:.85}).addTo(map);
+    routeState[d] = {layer:line, visible:true, loading:false};
+    btn.classList.add('active');
+    statusEl.textContent = 'Tag '+d+' geladen ✓';
+  } else {
+    routeState[d] = {layer:null, visible:false, loading:false};
+    statusEl.textContent = 'Tag '+d+' — Routing fehlgeschlagen (Fallback bleibt)';
+  }
+}
+
+async function toggleAll(){
+  var allLoaded = true;
+  for(var d=1;d<=7;d++){ if(!routeState[d] || !routeState[d].layer) { allLoaded=false; break; } }
+
+  if(allLoaded){
+    /* all loaded — check if any visible */
+    var anyVisible = false;
+    for(var d=1;d<=7;d++){ if(routeState[d].visible) anyVisible=true; }
+    /* toggle all */
+    for(var d=1;d<=7;d++){
+      var btn=document.getElementById('btn'+d);
+      if(anyVisible){
+        if(routeState[d].visible){ map.removeLayer(routeState[d].layer); routeState[d].visible=false; btn.classList.remove('active'); btn.classList.add('hidden'); if(fallbackLines[d-1]) fallbackLines[d-1].addTo(map); }
+      } else {
+        if(!routeState[d].visible){ routeState[d].layer.addTo(map); routeState[d].visible=true; btn.classList.remove('hidden'); btn.classList.add('active'); if(fallbackLines[d-1]) map.removeLayer(fallbackLines[d-1]); }
+      }
+    }
+    statusEl.textContent = anyVisible ? 'Alle Routen ausgeblendet' : 'Alle Routen eingeblendet';
+  } else {
+    /* load all sequentially */
+    statusEl.textContent = 'Alle Routen werden geladen...';
+    for(var d=1;d<=7;d++){
+      if(!routeState[d] || !routeState[d].layer){
+        await toggleDay(d);
+        await new Promise(function(r){ setTimeout(r, 400); });
+      }
+    }
+    statusEl.textContent = 'Alle 7 Tagesstrecken geladen ✓';
+  }
+}
+</script>
+</body>
+</html>
